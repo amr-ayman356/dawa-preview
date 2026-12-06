@@ -382,3 +382,4 @@ details.more-alt summary::-webkit-details-marker{display:none}
 .pc-row .pc-t{font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:8px;white-space:nowrap}
 .pc-row .pc-t.up{background:#f6ece0;color:#8a5a2b}
 .pc-row .pc-t.down{background:var(--soft);color:#14453b}
+.dp-old.home-old{margin-top:12px;font-size:11px}
