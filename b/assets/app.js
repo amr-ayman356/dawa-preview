@@ -246,6 +246,7 @@
         S.asOf = d.asOf || '';
         S.src = d.src || '';
         index();
+        syncFavPrices();
         S.ready = true;
         var ft = document.getElementById('ft-asof');
         if (ft) ft.textContent = priceAsOfLabel();
@@ -1122,7 +1123,7 @@
 
 
   /* ---------- local storage: favourites and recent searches ---------- */
-  var LS_FAV = 'dawa.fav.v1', LS_REC = 'dawa.recent.v1', LS_CMP = 'dawa.cmp.v1';
+  var LS_FAV = 'dawa.fav.v1', LS_REC = 'dawa.recent.v1', LS_CMP = 'dawa.cmp.v1', LS_FAVP = 'dawa.favprice.v1';
 
   function lsGet(k, dflt) {
     try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; }
@@ -1141,7 +1142,31 @@
     if (k >= 0) a.splice(k, 1); else a.unshift(i);
     a = a.slice(0, 60);
     lsSet(LS_FAV, a);
+    var pm = favPrices();
+    if (a.indexOf(i) >= 0) pm[i] = row(i)[7]; else delete pm[i];
+    lsSet(LS_FAVP, pm);
     return a.indexOf(i) >= 0;
+  }
+
+  /* سعر كل دواء محفوظ وقت ما اتحفظ — عشان نبلّغ لو السعر اتغير بعد كده.
+     كله على الجهاز، مفيش سيرفر ولا حساب. */
+  function favPrices() {
+    var o = lsGet(LS_FAVP, {});
+    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+  }
+  function syncFavPrices() {
+    var favs = favList(), pm = favPrices(), changed = false, ch = [];
+    Object.keys(pm).forEach(function (k) {
+      if (favs.indexOf(Number(k)) < 0) { delete pm[k]; changed = true; }
+    });
+    favs.forEach(function (i) {
+      var p = row(i)[7];
+      var prev = pm[i];
+      if (typeof prev === 'number' && isFinite(p) && Math.abs(prev - p) >= 0.01) ch.push({ i: i, from: prev, to: p });
+      if (prev !== p) { pm[i] = p; changed = true; }
+    });
+    if (changed) lsSet(LS_FAVP, pm);
+    S.priceChanges = ch;
   }
   function recentList() {
     var a = lsGet(LS_REC, []);
@@ -1394,6 +1419,19 @@
       }).join('') + '</div>';
     } else {
       out += '<div class="empty-line">لسه مفيش دوا محفوظ. افتح أي دوا واضغط «حفظ» وهتلاقيه هنا.</div>';
+    }
+
+    var ch = S.priceChanges || [];
+    if (ch.length) {
+      out += '<div class="sec-t">تغيّر سعرها</div><div class="list">' + ch.map(function (c) {
+        var r = row(c.i);
+        var up = c.to > c.from;
+        return '<a class="pc-row" href="#/d/' + c.i + '">' +
+          '<span class="pc-n">' + esc(arName(r)) + '</span>' +
+          '<span class="pc-d num">كان ' + money(c.from) + ' · بقى ' + money(c.to) + ' ج.م</span>' +
+          '<span class="pc-t ' + (up ? 'up' : 'down') + '">' + (up ? 'زاد' : 'قل') + '</span></a>';
+      }).join('') + '</div>' +
+      '<div class="cat-note">الفرق بين سعر النهاردة والسعر اللي كان وقت ما حفظت الدوا. السعر مش بيتغير في التطبيق لوحده.</div>';
     }
 
     var rec = recentList();
