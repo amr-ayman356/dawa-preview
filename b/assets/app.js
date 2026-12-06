@@ -1083,6 +1083,7 @@
       '</div>' +
       updLineHtml() +
       molBtnHtml(r) +
+      courseHtml(i) +
       '<div class="facts">' + facts.map(function (f) {
         return '<dl class="fact"><dt>' + f[0] + '</dt><dd>' + f[1] + '</dd></dl>';
       }).join('') + '</div>' +
@@ -1127,7 +1128,8 @@
 
 
   /* ---------- local storage: favourites and recent searches ---------- */
-  var LS_FAV = 'dawa.fav.v1', LS_REC = 'dawa.recent.v1', LS_CMP = 'dawa.cmp.v1', LS_FAVP = 'dawa.favprice.v1';
+  var LS_FAV = 'dawa.fav.v1', LS_REC = 'dawa.recent.v1', LS_CMP = 'dawa.cmp.v1', LS_FAVP = 'dawa.favprice.v1',
+      LS_COURSE = 'dawa.course.v1';
 
   function lsGet(k, dflt) {
     try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; }
@@ -1297,6 +1299,51 @@
     return catCache;
   }
 
+  /* ---------- course reminder (antibiotics, on this device only) ---------- */
+  var COURSE_RE = /ANTIBIOTIC|PENICILLIN|CEPHALOSPORIN|MACROLIDE|QUINOLONE|TETRACYCLINE|AMINOGLYCOSIDE|SULFONAMIDE|NITROFURANTOIN|ANTI-?TUBERCUL|ANTI-?BACTERIAL/i;
+  function isAntibiotic(r) { return COURSE_RE.test(clsOf(r) || ''); }
+  function courses() {
+    var a = lsGet(LS_COURSE, []);
+    if (!Array.isArray(a)) return [];
+    return a.filter(function (c) { return c && typeof c.i === 'number' && c.start && c.days && row(c.i); });
+  }
+  function setCourses(a) { lsSet(LS_COURSE, a.slice(0, 12)); }
+  function courseFor(i) {
+    var a = courses();
+    for (var k = 0; k < a.length; k++) { if (a[k].i === i) return a[k]; }
+    return null;
+  }
+  function courseState(c) {
+    var t0 = Date.parse(c.start);
+    if (!isFinite(t0)) return null;
+    var d0 = new Date(t0); d0.setHours(0, 0, 0, 0);
+    var now = new Date(); now.setHours(0, 0, 0, 0);
+    var day = Math.round((now - d0) / 86400000) + 1;
+    var left = c.days - day + 1;
+    return { day: day, left: left, done: left <= 0 };
+  }
+  function courseHtml(i) {
+    var r = row(i);
+    if (!isAntibiotic(r)) return '';
+    var c = courseFor(i);
+    var h = '<div class="sec-t">تذكير بالكورس</div>';
+    if (c) {
+      var st = courseState(c);
+      h += '<div class="course-on"><div class="co-t">' + esc(arName(r)) + '</div>' +
+        '<div class="co-s">' + (st && st.done ? 'الكورس خلص (' + c.days + ' أيام).' :
+          (st ? 'يوم ' + st.day + ' من ' + c.days + ' · فاضل ' + st.left + ' يوم' : '')) + '</div>' +
+        '<button type="button" class="ct-x" data-coursedel="' + i + '">مسح التذكير</button></div>';
+    } else {
+      h += '<div class="course-box"><div class="cb-k">الكورس كام يوم؟</div>' +
+        '<div class="chips">' + [3, 5, 7, 10, 14].map(function (d) {
+          return '<button type="button" class="chip" data-coursedays="' + d + '" data-coursei="' + i + '">' + d + ' أيام</button>';
+        }).join('') + '</div>' +
+        '<div class="cb-note">كمّل الكورس حتى لو حسيت بتحسن. التذكير على الجهاز بس، من غير إشعارات ولا حساب، ' +
+        'واتبع تعليمات الطبيب أو الصيدلي.</div></div>';
+    }
+    return h;
+  }
+
   /* ---------- share ---------- */
   function shareDrug(i) {
     var r = row(i);
@@ -1436,6 +1483,20 @@
           '<span class="pc-t ' + (up ? 'up' : 'down') + '">' + (up ? 'زاد' : 'قل') + '</span></a>';
       }).join('') + '</div>' +
       '<div class="cat-note">الفرق بين سعر النهاردة والسعر اللي كان وقت ما حفظت الدوا. السعر مش بيتغير في التطبيق لوحده.</div>';
+    }
+
+    var cs = courses();
+    if (cs.length) {
+      out += '<div class="sec-t">الكورسات</div><div class="list">' + cs.map(function (c) {
+        var r2 = row(c.i);
+        if (!r2) return '';
+        var st = courseState(c);
+        return '<a class="pc-row" href="#/d/' + c.i + '">' +
+          '<span class="pc-n">' + esc(arName(r2)) + '</span>' +
+          '<span class="pc-d num">' + (st && st.done ? 'خلص' : (st ? 'يوم ' + st.day + ' من ' + c.days : '')) + '</span>' +
+          '<span class="pc-t ' + (st && st.done ? 'down' : 'up') + '">' + (st && st.done ? 'خلص' : (st ? 'فاضل ' + st.left : '')) + '</span></a>';
+      }).join('') + '</div>' +
+      '<div class="cat-note">التذكير محفوظ على الجهاز بس ومش بيبعت إشعارات. كمّل الكورس حتى لو حسيت بتحسن.</div>';
     }
 
     var rec = recentList();
@@ -1653,6 +1714,23 @@
     if (rb) {
       var rp = document.getElementById('rep-' + rb.getAttribute('data-rep'));
       if (rp) { rp.hidden = !rp.hidden; if (!rp.hidden) { var pi = rp.querySelector('[data-rep-price]'); if (pi) pi.focus(); } }
+      return;
+    }
+    var cday = t.closest('[data-coursedays]');
+    if (cday) {
+      var cdi = parseInt(cday.getAttribute('data-coursei'), 10);
+      var cdd = parseInt(cday.getAttribute('data-coursedays'), 10);
+      var cl = courses().filter(function (x) { return x.i !== cdi; });
+      cl.unshift({ i: cdi, start: new Date().toISOString().slice(0, 10), days: cdd });
+      setCourses(cl);
+      route();
+      return;
+    }
+    var cdel = t.closest('[data-coursedel]');
+    if (cdel) {
+      var cdi2 = parseInt(cdel.getAttribute('data-coursedel'), 10);
+      setCourses(courses().filter(function (x) { return x.i !== cdi2; }));
+      route();
       return;
     }
     var rs = t.closest('[data-repsend]');

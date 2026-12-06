@@ -383,3 +383,9 @@ details.more-alt summary::-webkit-details-marker{display:none}
 .pc-row .pc-t.up{background:#f6ece0;color:#8a5a2b}
 .pc-row .pc-t.down{background:var(--soft);color:#14453b}
 .dp-old.home-old{margin-top:12px;font-size:11px}
+.course-box{margin-top:2px;padding:13px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow)}
+.course-box .cb-k{font-size:11px;font-weight:800;color:var(--muted);margin-bottom:9px}
+.course-box .cb-note{font-size:9.5px;line-height:1.85;color:var(--muted-2);font-weight:700;margin-top:10px}
+.course-on{display:flex;align-items:center;gap:10px;padding:13px 14px;border-radius:16px;background:var(--soft);border:1px solid #bcd3cc}
+.course-on .co-t{font-size:12.5px;font-weight:800;color:#14453b;flex:1;min-width:0}
+.course-on .co-s{font-size:10.5px;font-weight:800;color:#3f6157;white-space:nowrap}
