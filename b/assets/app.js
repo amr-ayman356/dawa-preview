@@ -41,6 +41,10 @@
     if (!s) return '';
     s = String(s).toLowerCase();
     s = s.replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, '');
+    s = s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, function (c) {
+      var n = c.charCodeAt(0);
+      return String(n >= 0x06F0 ? n - 0x06F0 : n - 0x0660);
+    });
     s = s.replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
       .replace(/\u0649/g, '\u064A')
       .replace(/\u0626/g, '\u064A')
@@ -115,6 +119,89 @@
     if (!m) return S.asOf || '';
     var mi = parseInt(m[2], 10) - 1;
     return AR_MONTHS[mi] ? AR_MONTHS[mi] + ' ' + m[1] : S.asOf;
+  }
+
+  /* how old the snapshot is, in months */
+  function asOfMonths() {
+    var m = /^(\d{4})-(\d{2})/.exec(S.asOf || '');
+    if (!m) return null;
+    var d = new Date();
+    return (d.getFullYear() - parseInt(m[1], 10)) * 12 + (d.getMonth() - (parseInt(m[2], 10) - 1));
+  }
+  function monthsAr(n) {
+    if (n == null || n < 0) return '';
+    if (n === 0) return 'الشهر ده';
+    if (n === 1) return 'قبل شهر';
+    if (n === 2) return 'قبل شهرين';
+    if (n <= 10) return 'قبل ' + n + ' شهور';
+    return 'قبل ' + n + ' شهر';
+  }
+  /* last-updated line for the drug being looked at, plus a plain warning when it is old */
+  function updLineHtml() {
+    var lab = priceAsOfLabel();
+    if (!lab) return '';
+    var n = asOfMonths();
+    var old = n != null && n >= 4;
+    var h = '<div class="dp-upd' + (old ? ' old' : '') + '">' +
+      '<span class="k">آخر تحديث للسعر في البيانات</span>' +
+      '<span class="v">' + esc(lab) + (n != null ? ' · ' + monthsAr(n) : '') + '</span></div>';
+    if (old) {
+      h += '<div class="dp-old"><b>البيانات قديمة.</b> السعر ده من تحديث ' + esc(lab) +
+        ' وممكن يكون اتغير من ساعتها. راجع السعر المطبوع على العلبة قبل ما تشتري، أو ' +
+        edaLink('شوفه في موقع هيئة الدواء') + '.</div>';
+    }
+    return h;
+  }
+
+  /* بلاغات «السعر غلط؟» بتروح على الـ worker بتاعنا (Cloudflare Worker + D1).
+     الرابط بيتحدد قبل النشر. لو فاضي، الزرار مش بيظهر خالص ومفيش أي حاجة بتتبعت. */
+  var REPORT_ENDPOINT = '';   /* مثال: 'https://dawa-api.<account>.workers.dev/report' */
+  function repPanelHtml(i) {
+    if (!REPORT_ENDPOINT) return '';
+    return '<div class="rep" id="rep-' + i + '" hidden>' +
+      '<div class="rep-k">السعر اللي شايفه في الصيدلية (ج.م)</div>' +
+      '<input class="rep-in num" data-rep-price="' + i + '" inputmode="decimal" placeholder="مثال: 52.5">' +
+      '<div class="rep-k">الصيدلية أو المحافظة (اختياري)</div>' +
+      '<input class="rep-in" data-rep-ph="' + i + '" maxlength="120" placeholder="مثال: صيدلية في المهندسين">' +
+      '<button type="button" class="rep-btn" data-repsend="' + i + '">إرسال البلاغ</button>' +
+      '<div class="rep-msg" aria-live="polite"></div>' +
+      '<div class="rep-note">البلاغ بيراجع يدوي، ومش بيغيّر السعر في التطبيق لوحده. مش بنطلبش اسمك ولا رقمك.</div>' +
+      '</div>';
+  }
+  function sendReport(i) {
+    var box = document.getElementById('rep-' + i);
+    if (!box || !REPORT_ENDPOINT) return;
+    var r = row(i);
+    var priceEl = box.querySelector('[data-rep-price]');
+    var phEl = box.querySelector('[data-rep-ph]');
+    var msgEl = box.querySelector('.rep-msg');
+    var btn = box.querySelector('[data-repsend]');
+    var val = parseFloat(String(priceEl.value || '').replace(/[^\d.]/g, ''));
+    if (!val || val <= 0 || val > 100000) { msgEl.textContent = 'اكتب السعر الصح بالأرقام، من فضلك.'; priceEl.focus(); return; }
+    if (btn) { btn.disabled = true; btn.textContent = 'بنبعت…'; }
+    var payload = {
+      drug: i,
+      name: arName(r),
+      brand: r[0] || '',
+      spec: r[1] || '',
+      shown: r[7],
+      price: val,
+      pharmacy: String(phEl.value || '').slice(0, 120),
+      asOf: S.asOf || '',
+      page: location.origin + location.pathname + '#/d/' + i
+    };
+    fetch(REPORT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      credentials: 'omit'
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      box.innerHTML = '<div class="rep-done">وصلنا البلاغ، شكرًا. بيراجع يدوي ومش بيغيّر السعر لوحده.</div>';
+    }).catch(function () {
+      if (btn) { btn.disabled = false; btn.textContent = 'إرسال البلاغ'; }
+      msgEl.textContent = 'مش عارف أبعت دلوقتي. جرّب تاني بعد شوية.';
+    });
   }
   function warnHtml() {
     return '<div class="note"><b>تنبيه:</b> هذه معلومات مرجعية فقط وليست توصية طبية. ' +
@@ -206,6 +293,11 @@
         g.push(i);
         if (!sciSeen.has(r[3])) sciSeen.set(r[3], S.nSci[i]);
       }
+    }
+    S.brandMap = new Map();
+    for (var bi = 0; bi < n; bi++) {
+      var nb = S.nBrand[bi];
+      if (nb && !S.brandMap.has(nb)) S.brandMap.set(nb, S.rows[bi][0]);
     }
     S.sciNorm = [];
     S.molGroups.forEach(function (list, idx) {
@@ -690,6 +782,41 @@
       '</div>';
   }
 
+  function suggestHtml(q) {
+    var qn = norm(q);
+    var brands = [];
+    if (qn.length >= 3 && S.brandMap) {
+      var scored = [];
+      S.brandMap.forEach(function (disp, nb) {
+        if (Math.abs(nb.length - qn.length) > 6) return;
+        var sc = dice(nb, qn);
+        if (sc >= 0.45) scored.push([sc, nb, disp]);
+      });
+      scored.sort(function (a, b) { return b[0] - a[0]; });
+      var seen = new Set();
+      for (var i = 0; i < scored.length && brands.length < 6; i++) {
+        if (seen.has(scored[i][1])) continue;
+        seen.add(scored[i][1]);
+        brands.push(scored[i][2]);
+      }
+    }
+    var cats = categories().slice(0, 6);
+    var h = '<div class="card empty"><div class="e-t">مفيش دواء اسمه «' + esc(q) + '»</div>' +
+      '<div class="e-sub">جرّب اسم تاني، أو المادة الفعالة بالإنجليزي، أو ابدأ من تصنيف.</div>';
+    if (brands.length) {
+      h += '<div class="sug-k">يمكن تقصد</div><div class="chips sug-chips">' +
+        brands.map(function (b) {
+          return '<button type="button" class="chip" data-q="' + esc(b) + '">' + esc(b) + '</button>';
+        }).join('') + '</div>';
+    }
+    h += '<div class="sug-k">أو ابدأ من تصنيف</div><div class="chips sug-chips">' +
+      cats.map(function (c) {
+        return '<a class="chip" href="#/t/' + encodeURIComponent(c.key) + '">' + esc(CAT_AR[c.key] || c.key) + '</a>';
+      }).join('') + '</div>' +
+      '<div class="sug-note">الأسعار من بيانات ' + esc(priceAsOfLabel()) + '، ومكتوبة زي ما هي في القاعدة.</div></div>';
+    return h;
+  }
+
   function renderSearch(q) {
     var res = search(q);
     if (S.filtQ !== q) {
@@ -730,7 +857,7 @@
     if (!cnt) {
       html += filtActive()
         ? '<div class="card empty"><div class="e-t">مفيش نتائج بالفلتر ده</div><div style="margin-top:6px">وسّع السعر أو شيل فلتر المادة الفعالة.</div></div>'
-        : '<div class="card empty"><div class="e-t">مفيش دواء بالاسم ده</div><div style="margin-top:6px">جرّب جزء من الاسم أو المادة الفعالة بالإنجليزي، مثل Paracetamol.</div></div>';
+        : suggestHtml(q);
     } else {
       html += brandChips(all);
       var shown = filtered.slice(0, MAX_ROWS);
@@ -839,13 +966,26 @@
     });
     var shown = g.items.slice(0, GROUP_CAP);
     var rest = g.items.slice(GROUP_CAP);
+    var refP = currentIdx != null ? priceKey(currentIdx, byUnit) : null;
+    var three = currentIdx != null;
+    function deltaCell(i, p) {
+      if (!three) return '';
+      if (i === currentIdx) return '<div class="alt-delta"></div>';
+      if (!isFinite(p) || !isFinite(refP)) return '<div class="alt-delta"></div>';
+      var d = refP - p;
+      var unit = byUnit ? '<span class="du">للوحدة</span>' : '';
+      if (Math.abs(d) < 0.01) return '<div class="alt-delta"><span class="dl">نفس السعر</span></div>';
+      if (d > 0) {
+        return '<div class="alt-delta"><span class="dl">وفّر</span><b class="dv num">' + money(d) + ' ج.م</b>' + unit + '</div>';
+      }
+      return '<div class="alt-delta"><span class="dl">أغلى بـ</span><b class="dv up num">' + money(-d) + ' ج.م</b>' + unit + '</div>';
+    }
     function item(i) {
       var r = row(i);
       var p = priceKey(i, byUnit);
       var isCur = i === currentIdx;
       var isBest = i === best;
-      var diff = (bestP > 0 && isFinite(p) && p > bestP) ? Math.round((p / bestP - 1) * 100) : 0;
-      return '<a class="alt' + (isCur ? ' cur' : '') + '" href="#/d/' + i + '">' +
+      return '<a class="alt' + (isCur ? ' cur' : '') + (three ? '' : ' two') + '" href="#/d/' + i + '">' +
         '<div class="alt-main"><div class="an">' + esc(arName(r)) +
         (isBest ? '<span class="badge">الأرخص</span>' : '') +
         (isCur ? '<span class="badge here">الحالي</span>' : '') +
@@ -853,11 +993,12 @@
         '<div class="alt-price"><b class="num">' + money(r[7]) + '</b>' +
         (hasUnitLine(r) ? '<small class="num">' + perUnit(r[11]) + '</small>' : '') +
         '</div>' +
-        '<div class="alt-delta">' + (diff ? '<span class="diff num" dir="ltr">+' + diff + '%</span>' : '<span class="diff same">—</span>') + '</div>' +
+        deltaCell(i, p) +
         '</a>';
     }
-    var html = '<div class="alt-head"><span>الدواء</span><span>السعر (ج.م)</span><span>الفرق</span></div>' +
-      '<div class="card list">' + shown.map(item).join('');
+    var html = '<div class="alt-head' + (three ? ' three' : ' two') + '"><span>الدواء</span><span>السعر (ج.م)</span>' +
+      (three ? '<span>الفرق عن الحالي</span>' : '') + '</div>' +
+      '<div class="card list alts' + (three ? ' three' : ' two') + '">' + shown.map(item).join('');
     if (rest.length) {
       html += '<details class="more-alt"><summary>عرض ' + rest.length + ' بديل تاني</summary>' + rest.map(item).join('') + '</details>';
     }
@@ -898,24 +1039,33 @@
     var facts = [];
     if (sci) facts.push(['المادة الفعالة', '<a class="fact-link ltr" href="#/m/' + r[3] + '">' + esc(prettySci(sci)) + '</a>']);
     if (mfrOf(r)) facts.push(['الشركة', '<a class="fact-link ltr" href="#/c/' + encodeURIComponent(mfrOf(r)) + '">' + esc(mfrOf(r)) + '</a>']);
-    if (formLabel(r)) facts.push(['الشكل', esc(formLabel(r)) + (r[9] ? ' · <span class="ltr">' + esc(r[9]) + '</span>' : '')]);
-    if (r[10]) facts.push(['العبوة', '<span class="num">' + r[10] + '</span> ' + esc(unitWord(r))]);
     if (routeLabel(r)) facts.push(['طريقة الاستخدام', esc(routeLabel(r))]);
     if (clsOf(r)) facts.push(['التصنيف', '<span class="ltr">' + esc(prettyCls(clsOf(r))) + '</span>']);
 
     var altTotal = Math.max(0, (S.molGroups.get(r[3]) || []).length - 1);
+    var metaParts = [];
+    if (sci) metaParts.push('<span class="ltr">' + esc(prettySci(sci)) + '</span>');
+    if (r[9]) metaParts.push('<span class="ltr">' + esc(r[9]) + '</span>');
+    if (r[10]) metaParts.push('<span class="pk"><span class="num">' + r[10] + '</span> ' + esc(unitWord(r)) + '</span>');
+    var metaLine = metaParts.length ? '<div class="dp-line">' + metaParts.join('<span class="mdot"></span>') + '</div>' : '';
+    var inCmp = cmpHas(i);
     var html = '<div class="summary">' +
       '<div class="sm-kick">صفحة الدواء</div>' +
       '<h1 class="dp-name">' + esc(arName(r)) + '</h1>' +
       '<div class="dp-en ltr">' + esc(r[0]) + '</div>' +
-      (r[1] ? '<div class="dp-spec ltr">' + esc(r[1]) + '</div>' : '') +
+      metaLine +
       '<a class="img-link" href="https://www.google.com/search?tbm=isch&amp;q=' + encodeURIComponent(imgQuery(r)) +
       '" target="_blank" rel="noopener noreferrer"><span>صور الدواء</span><span class="il-src">على جوجل</span></a>' +
       '<div class="dp-acts">' +
       '<button type="button" class="act-btn' + (isFav(i) ? ' on' : '') + '" data-fav="' + i + '">' + ICON_BOOK +
       '<span>' + (isFav(i) ? 'محفوظ' : 'حفظ') + '</span></button>' +
       '<button type="button" class="act-btn" data-share="' + i + '">' + ICON_SHARE + '<span>مشاركة</span></button>' +
+      '<button type="button" class="act-btn' + (inCmp ? ' on' : '') + '" data-cmp="' + i + '">' + ICON_CMP +
+      '<span>' + (inCmp ? 'في المقارنة' : 'قارن') + '</span></button>' +
+      (REPORT_ENDPOINT ? '<button type="button" class="act-btn" data-rep="' + i + '">' + ICON_FLAG + '<span>السعر غلط؟</span></button>' : '') +
       '</div>' +
+      (REPORT_ENDPOINT ? repPanelHtml(i) : '') +
+      cmpTrayHtml() +
       '<div class="sm-price">' +
       '<div class="sm-p num">' + money(r[7]) + '<i>ج.م</i></div>' +
       (hasUnitLine(r) ? '<div class="sm-side"><span class="k">سعر الوحدة</span><b class="v num">' + perUnit(r[11]) + ' ج.م</b><span class="cap">لكل ' + esc(r[12]) + '</span></div>' : '') +
@@ -926,6 +1076,7 @@
       '<div><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span class="k">آخر تحديث</span><span class="v">' + esc(priceAsOfLabel()) + '</span></div>' +
       '</div>' +
       '</div>' +
+      updLineHtml() +
       molBtnHtml(r) +
       '<div class="facts">' + facts.map(function (f) {
         return '<dl class="fact"><dt>' + f[0] + '</dt><dd>' + f[1] + '</dd></dl>';
@@ -971,7 +1122,7 @@
 
 
   /* ---------- local storage: favourites and recent searches ---------- */
-  var LS_FAV = 'dawa.fav.v1', LS_REC = 'dawa.recent.v1';
+  var LS_FAV = 'dawa.fav.v1', LS_REC = 'dawa.recent.v1', LS_CMP = 'dawa.cmp.v1';
 
   function lsGet(k, dflt) {
     try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; }
@@ -1077,6 +1228,15 @@
 
   function catTop(v) { var k = String(v).indexOf('.'); return k > 0 ? String(v).slice(0, k) : String(v); }
 
+  /* تصنيفات البيانات فيها نسخ مكررة من نفس المفهوم: جمع/إفراد، شرطة أو مسافة،
+     حروف كبيرة/صغيرة. بنجمعها في تصنيف واحد بعدّ حقيقي واحد، من غير أي إعادة تسمية
+     للمفهوم نفسه. */
+  function catNorm(k) {
+    return String(k).toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, '')
+      .replace(/s$/, '');
+  }
+
   var catCache = null;
   function categories() {
     if (catCache) return catCache;
@@ -1088,10 +1248,22 @@
       if (!v || v === '.') return;
       var k = catTop(v).trim();
       if (!k || k === '.') return;
-      m.set(k, (m.get(k) || 0) + 1);
+      var g = catNorm(k);
+      if (!g) return;
+      var e = m.get(g);
+      if (!e) { e = { key: k, n: 0, forms: new Map() }; m.set(g, e); }
+      e.n += 1;
+      e.forms.set(k, (e.forms.get(k) || 0) + 1);
     });
     catCache = [];
-    m.forEach(function (n, key) { catCache.push({ key: key, n: n }); });
+    m.forEach(function (e, g) {
+      /* الاسم المعروض = أكتر صيغة موجودة في البيانات، من غير أي تعديل عليها */
+      var bestK = e.key, bestN = -1;
+      e.forms.forEach(function (cnt, k) { if (cnt > bestN) { bestN = cnt; bestK = k; } });
+      var ar = CAT_AR[bestK];
+      if (!ar) { e.forms.forEach(function (cnt, k) { if (!ar && CAT_AR[k]) ar = CAT_AR[k]; }); }
+      catCache.push({ key: bestK, n: e.n, ar: ar || '', forms: Array.from(e.forms.keys()) });
+    });
     catCache.sort(function (a, b) { return b.n - a.n || a.key.localeCompare(b.key); });
     return catCache;
   }
@@ -1110,7 +1282,101 @@
     window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
   }
 
+  /* ---------- compare two drugs ---------- */
+  function cmpSel() {
+    var a = lsGet(LS_CMP, []);
+    if (!Array.isArray(a)) return [];
+    return a.filter(function (i) { return typeof i === 'number' && !!row(i); }).slice(0, 2);
+  }
+  function cmpHas(i) { return cmpSel().indexOf(i) >= 0; }
+  function cmpToggle(i) {
+    var a = cmpSel();
+    var k = a.indexOf(i);
+    if (k >= 0) a.splice(k, 1);
+    else { a.push(i); if (a.length > 2) a.shift(); }
+    lsSet(LS_CMP, a);
+    return a;
+  }
+  function cmpTrayHtml() {
+    var a = cmpSel();
+    if (!a.length) return '';
+    if (a.length === 1) {
+      return '<div class="cmp-tray"><div class="ct-t">في المقارنة: <b>' + esc(arName(row(a[0]))) + '</b></div>' +
+        '<div class="ct-h">افتح أي دوا تاني واضغط «قارن»</div>' +
+        '<button type="button" class="ct-x" data-cmpclear="1">مسح</button></div>';
+    }
+    return '<div class="cmp-tray"><div class="ct-t">' + esc(arName(row(a[0]))) + ' <span class="ct-vs">↔</span> ' + esc(arName(row(a[1]))) + '</div>' +
+      '<div class="ct-acts"><a class="ct-go" href="#/cmp/' + a[0] + '/' + a[1] + '">قارن الاتنين</a>' +
+      '<button type="button" class="ct-x" data-cmpclear="1">مسح</button></div></div>';
+  }
+
+  function renderCompare(ia, ib) {
+    var ra = row(ia), rb = row(ib);
+    if (!ra || !rb) { renderNotFound(); return; }
+    var pa = ra[7], pb = rb[7];
+    var verdict;
+    if (isFinite(pa) && isFinite(pb) && Math.abs(pa - pb) >= 0.01) {
+      var cheaper = pa < pb ? ra : rb;
+      var gap = Math.abs(pa - pb);
+      var packNote = (ra[10] && rb[10] && ra[10] !== rb[10])
+        ? '<span class="cv-note">العبوة مختلفة (' + ra[10] + ' مقابل ' + rb[10] + ') — قارن سعر الوحدة تحت.</span>' : '';
+      verdict = '<div class="cmp-verdict"><b>' + esc(arName(cheaper)) + '</b> أرخص بـ <b class="num">' + money(gap) + ' ج.م</b>' + packNote + '</div>';
+    } else {
+      verdict = '<div class="cmp-verdict">السعرين زي بعض في البيانات.</div>';
+    }
+    function cell(html) { return '<div class="v">' + html + '</div>'; }
+    function cmpRow(k, a, b) {
+      return '<div class="cmp-row"><div class="k">' + k + '</div>' + cell(a) + cell(b) + '</div>';
+    }
+    function nameCell(r, i) {
+      var sub = [];
+      if (r[9]) sub.push('<span class="ltr">' + esc(r[9]) + '</span>');
+      if (r[10]) sub.push('<span class="num">' + r[10] + '</span> ' + esc(unitWord(r)));
+      return '<a class="cn" href="#/d/' + i + '">' + esc(arName(r)) + '</a>' +
+        (sub.length ? '<div class="cp">' + sub.join(' · ') + '</div>' : '') +
+        '<div class="cb ltr">' + esc(r[0]) + '</div>';
+    }
+    function altCount(r) { return Math.max(0, (S.molGroups.get(r[3]) || []).length - 1); }
+    var rows = '';
+    rows += cmpRow('السعر', '<b class="num">' + money(pa) + '</b> ج.م', '<b class="num">' + money(pb) + '</b> ج.م');
+    rows += cmpRow('سعر الوحدة',
+      hasUnitLine(ra) ? '<span class="num">' + perUnit(ra[11]) + '</span> / ' + esc(ra[12]) : '—',
+      hasUnitLine(rb) ? '<span class="num">' + perUnit(rb[11]) + '</span> / ' + esc(rb[12]) : '—');
+    rows += cmpRow('العبوة',
+      ra[10] ? '<span class="num">' + ra[10] + '</span> ' + esc(unitWord(ra)) : '—',
+      rb[10] ? '<span class="num">' + rb[10] + '</span> ' + esc(unitWord(rb)) : '—');
+    rows += cmpRow('الشكل والتركيز',
+      esc(formLabel(ra)) + (ra[9] ? ' · <span class="ltr">' + esc(ra[9]) + '</span>' : ''),
+      esc(formLabel(rb)) + (rb[9] ? ' · <span class="ltr">' + esc(rb[9]) + '</span>' : ''));
+    rows += cmpRow('المادة الفعالة',
+      '<span class="ltr">' + esc(prettySci(sciOf(ra)) || '—') + '</span>',
+      '<span class="ltr">' + esc(prettySci(sciOf(rb)) || '—') + '</span>');
+    rows += cmpRow('الشركة',
+      '<span class="ltr">' + esc(mfrOf(ra) || '—') + '</span>',
+      '<span class="ltr">' + esc(mfrOf(rb) || '—') + '</span>');
+    rows += cmpRow('التصنيف',
+      '<span class="ltr">' + esc(prettyCls(clsOf(ra)) || '—') + '</span>',
+      '<span class="ltr">' + esc(prettyCls(clsOf(rb)) || '—') + '</span>');
+    rows += cmpRow('البدائل',
+      '<span class="num">' + altCount(ra) + '</span>',
+      '<span class="num">' + altCount(rb) + '</span>');
+    var html = '<div class="dp-top"><h1 class="dp-name">مقارنة دوائين</h1>' +
+      '<div class="dp-en">الأسعار من بيانات ' + esc(priceAsOfLabel()) + '</div>' +
+      '<a class="back" href="#/d/' + ib + '"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg> رجوع للدواء</a></div>' +
+      verdict +
+      '<div class="cmp-card"><div class="cmp-row cmp-names"><div class="k">الدواء</div>' +
+      cell(nameCell(ra, ia)) + cell(nameCell(rb, ib)) + '</div>' + rows + '</div>' +
+      '<div class="note quiet">المقارنة على السعر المعروض في البيانات، ولو حجم العبوة مختلف يبقى المرجع سعر الوحدة. ' +
+      'السعر الرسمي هو المطبوع على العلبة.</div>' +
+      '<div class="cmp-foot"><button type="button" class="ct-x" data-cmpclear="1">مسح المقارنة</button></div>';
+    view.innerHTML = html;
+    document.title = 'مقارنة: ' + arName(ra) + ' و' + arName(rb) + ' — دليل الدوا';
+    window.scrollTo(0, 0);
+  }
+
   var ICON_BOOK = '<svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4V4z"/></svg>';
+  var ICON_CMP = '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><path d="M12 4.5v15"/></svg>';
+  var ICON_FLAG = '<svg viewBox="0 0 24 24"><path d="M6 21V4"/><path d="M6 4.5h11l-2.2 4 2.2 4H6"/></svg>';
   var ICON_SHARE = '<svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>';
 
   var catAll = false;
@@ -1141,8 +1407,8 @@
     var show = catAll ? cats.slice(0, 40) : cats.slice(0, 12);
     out += '<div class="sec-t">تصفح حسب التصنيف</div><div class="cat-grid">' +
       show.map(function (c) {
-        var mapped = !!CAT_AR[c.key];
-        var ar = CAT_AR[c.key] || c.key;
+        var mapped = !!c.ar;
+        var ar = c.ar || c.key;
         return '<a class="cat-card" href="#/t/' + encodeURIComponent(c.key) + '">' +
           '<div class="cc-ar' + (mapped ? '' : ' raw') + '">' + esc(ar) + '</div>' +
           (mapped ? '<div class="cc-en ltr">' + esc(c.key) + '</div>' : '') +
@@ -1161,12 +1427,15 @@
       if (!v) return;
       v = String(v).trim();
       if (!v || v === '.') return;
-      if (catTop(v).trim() === key) list.push(i);
+      if (catNorm(catTop(v).trim()) === catNorm(key)) list.push(i);
     });
     if (!list.length) { renderNotFound(); return; }
     list.sort(function (a, b) { return row(a)[7] - row(b)[7]; });
-    var mapped = !!CAT_AR[key];
-    var label = CAT_AR[key] || key;
+    var catEntry = null;
+    var cs = categories();
+    for (var ck = 0; ck < cs.length; ck++) { if (catNorm(cs[ck].key) === catNorm(key)) { catEntry = cs[ck]; break; } }
+    var mapped = !!(catEntry && catEntry.ar);
+    var label = (catEntry && catEntry.ar) || (CAT_AR[key] || key);
     var html = '<div class="cat-head">' +
       (mapped ? '<div class="ch-ar">' + esc(label) + '</div><div class="ch-en ltr">' + esc(key) + '</div>'
               : '<div class="ch-raw">' + esc(key) + '</div>') + '</div>' +
@@ -1203,6 +1472,8 @@
       renderCompany(decodeURIComponent(parts.slice(1).join('/')));
     } else if (parts[0] === 't' && parts[1] != null) {
       renderCat(decodeURIComponent(parts.slice(1).join('/')));
+    } else if (parts[0] === 'cmp' && parts[1] != null && parts[2] != null) {
+      renderCompare(parseInt(parts[1], 10), parseInt(parts[2], 10));
     } else if (parts[0] === 's' && parts[1] != null) {
       var q = decodeURIComponent(parts.slice(1).join('/'));
       qInput.value = q;
@@ -1325,6 +1596,25 @@
       return;
     }
     if (t.closest('[data-catmore]')) { catAll = !catAll; renderHome(); return; }
+    var cb = t.closest('[data-cmp]');
+    if (cb) {
+      var ci = parseInt(cb.getAttribute('data-cmp'), 10);
+      var sel = cmpToggle(ci);
+      cb.classList.toggle('on', sel.indexOf(ci) >= 0);
+      var csp = cb.querySelector('span');
+      if (csp) csp.textContent = sel.indexOf(ci) >= 0 ? 'في المقارنة' : 'قارن';
+      route();
+      return;
+    }
+    if (t.closest('[data-cmpclear]')) { lsSet(LS_CMP, []); route(); return; }
+    var rb = t.closest('[data-rep]');
+    if (rb) {
+      var rp = document.getElementById('rep-' + rb.getAttribute('data-rep'));
+      if (rp) { rp.hidden = !rp.hidden; if (!rp.hidden) { var pi = rp.querySelector('[data-rep-price]'); if (pi) pi.focus(); } }
+      return;
+    }
+    var rs = t.closest('[data-repsend]');
+    if (rs) { sendReport(parseInt(rs.getAttribute('data-repsend'), 10)); return; }
   });
 
   window.addEventListener('hashchange', route);
