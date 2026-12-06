@@ -142,15 +142,18 @@
     if (!lab) return '';
     var n = asOfMonths();
     var old = n != null && n >= 4;
-    var h = '<div class="dp-upd' + (old ? ' old' : '') + '">' +
+    return '<div class="dp-upd">' +
       '<span class="k">آخر تحديث للسعر في البيانات</span>' +
       '<span class="v">' + esc(lab) + (n != null ? ' · ' + monthsAr(n) : '') + '</span></div>';
-    if (old) {
-      h += '<div class="dp-old"><b>البيانات قديمة.</b> السعر ده من تحديث ' + esc(lab) +
-        ' وممكن يكون اتغير من ساعتها. راجع السعر المطبوع على العلبة قبل ما تشتري، أو ' +
-        edaLink('شوفه في موقع هيئة الدواء') + '.</div>';
-    }
-    return h;
+  }
+
+  /* تنبيه واحد بس، على الرئيسية جنب تاريخ البيانات — مش على كل صفحة دوا */
+  function homeSnapshotWarn() {
+    var n = asOfMonths();
+    if (n == null || n < 4) return '';
+    return '<div class="dp-old home-old"><b>الأسعار من تحديث ' + esc(priceAsOfLabel()) + ' (' + monthsAr(n) + ').</b> ' +
+      'يعني ممكن يكون فيه أدوية اتغير سعرها من ساعتها. راجع السعر المطبوع على العلبة قبل ما تشتري، أو ' +
+      edaLink('شوفه في موقع هيئة الدواء') + '.</div>';
   }
 
   /* بلاغات «السعر غلط؟» بتروح على الـ worker بتاعنا (Cloudflare Worker + D1).
@@ -625,6 +628,7 @@
       '<div><span>آخر تحديث للأسعار</span><b>' + esc(priceAsOfLabel()) + '</b></div>' +
       '<div><span>إعلانات</span><b>لا يوجد</b></div>' +
       '</div>' +
+      homeSnapshotWarn() +
       homeExtras() +
       '<div class="sec-t">جرّب</div><div class="chips">' +
       chips.map(function (c) { return '<button class="chip" data-q="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') +
