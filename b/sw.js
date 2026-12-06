@@ -1,6 +1,6 @@
 /* Offline shell for دليل الدوا. Static assets only; no third-party requests.
    Bump CACHE when publishing new data or assets so returning visitors get the update. */
-var CACHE = 'dawa-b8';
+var CACHE = 'dawa-b9';
 var ASSETS = [
   './',
   './index.html',

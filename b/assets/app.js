@@ -158,7 +158,9 @@
 
   /* بلاغات «السعر غلط؟» بتروح على الـ worker بتاعنا (Cloudflare Worker + D1).
      الرابط بيتحدد قبل النشر. لو فاضي، الزرار مش بيظهر خالص ومفيش أي حاجة بتتبعت. */
-  var REPORT_ENDPOINT = '';   /* مثال: 'https://dawa-api.<account>.workers.dev/report' */
+  var API_BASE = '';          /* مثال: 'https://dawa-api.channel-x.workers.dev' */
+  var REPORT_ENDPOINT = API_BASE ? API_BASE + '/report' : '';
+  var COUNT_ENDPOINT = API_BASE ? API_BASE + '/count' : '';
   function repPanelHtml(i) {
     if (!REPORT_ENDPOINT) return '';
     return '<div class="rep" id="rep-' + i + '" hidden>' +
@@ -200,6 +202,7 @@
       credentials: 'omit'
     }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
+      countEvent('report');
       box.innerHTML = '<div class="rep-done">وصلنا البلاغ، شكرًا. بيراجع يدوي ومش بيغيّر السعر لوحده.</div>';
     }).catch(function () {
       if (btn) { btn.disabled = false; btn.textContent = 'إرسال البلاغ'; }
@@ -250,6 +253,7 @@
         S.src = d.src || '';
         index();
         syncFavPrices();
+        countEvent('session');
         S.ready = true;
         var ft = document.getElementById('ft-asof');
         if (ft) ft.textContent = priceAsOfLabel();
@@ -831,7 +835,7 @@
       S.filtMq = '';
     }
     var all = res.hits;
-    if (q && all.length) pushRecent(q);
+    if (q && all.length) { pushRecent(q); countEvent('search'); }
     S.pHits = all;
     S.pBd = priceBounds(all);
     var f = S.filt;
@@ -1299,6 +1303,41 @@
     return catCache;
   }
 
+  /* ---------- counters: بقت واحدة بس لكل زيارة ----------
+     طلب Workers المجاني مشترك بين كل الـ workers على الحساب، فبنلم كل أحداث
+     الزيارة في الذاكرة ونبعتها في طلب واحد عند نهاية الزيارة أو لما الصفحة تتخبى.
+     لو الشبكة فشلت بنسكت تمامًا، من غير أي إعادة محاولة. */
+  var CNT = {}, CNT_SENT = false;
+  function countEvent(ev, n) {
+    if (!COUNT_ENDPOINT || !ev) return;
+    CNT[ev] = Math.min(500, (CNT[ev] || 0) + (n || 1));
+  }
+  function flushCounts() {
+    if (CNT_SENT || !COUNT_ENDPOINT) return;
+    var keys = Object.keys(CNT);
+    if (!keys.length) return;
+    CNT_SENT = true;
+    var body = JSON.stringify({ counts: CNT });
+    CNT = {};
+    try {
+      if (navigator.sendBeacon) {
+        /* text/plain = طلب بسيط من غير preflight */
+        if (navigator.sendBeacon(COUNT_ENDPOINT, new Blob([body], { type: 'text/plain;charset=UTF-8' }))) return;
+      }
+    } catch (e) {}
+    try {
+      fetch(COUNT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: body,
+        keepalive: true,
+        credentials: 'omit'
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushCounts(); });
+  window.addEventListener('pagehide', flushCounts);
+
   /* ---------- course reminder (antibiotics, on this device only) ---------- */
   var COURSE_RE = /ANTIBIOTIC|PENICILLIN|CEPHALOSPORIN|MACROLIDE|QUINOLONE|TETRACYCLINE|AMINOGLYCOSIDE|SULFONAMIDE|NITROFURANTOIN|ANTI-?TUBERCUL|ANTI-?BACTERIAL/i;
   function isAntibiotic(r) { return COURSE_RE.test(clsOf(r) || ''); }
@@ -1637,6 +1676,8 @@
   view.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    if (t.closest('a.row')) countEvent('result_click');
+    if (t.closest('a.alt')) countEvent('alt_click');
     var chip = t.closest('[data-q]');
     if (chip) {
       var v = chip.getAttribute('data-q');
@@ -1685,13 +1726,14 @@
     var fb = t.closest('[data-fav]');
     if (fb) {
       var on = toggleFav(parseInt(fb.getAttribute('data-fav'), 10));
+      if (on) countEvent('fav');
       fb.classList.toggle('on', on);
       var sp = fb.querySelector('span');
       if (sp) sp.textContent = on ? 'محفوظ' : 'حفظ';
       return;
     }
     var sb = t.closest('[data-share]');
-    if (sb) { shareDrug(parseInt(sb.getAttribute('data-share'), 10)); return; }
+    if (sb) { countEvent('share'); shareDrug(parseInt(sb.getAttribute('data-share'), 10)); return; }
     var ub = t.closest('[data-unfav]');
     if (ub) {
       toggleFav(parseInt(ub.getAttribute('data-unfav'), 10));
