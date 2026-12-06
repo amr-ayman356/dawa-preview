@@ -532,6 +532,7 @@
       '<div><span>آخر تحديث للأسعار</span><b>' + esc(priceAsOfLabel()) + '</b></div>' +
       '<div><span>إعلانات</span><b>لا يوجد</b></div>' +
       '</div>' +
+      homeExtras() +
       '<div class="sec-t">جرّب</div><div class="chips">' +
       chips.map(function (c) { return '<button class="chip" data-q="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') +
       '</div>' +
@@ -698,6 +699,7 @@
       S.filtMq = '';
     }
     var all = res.hits;
+    if (q && all.length) pushRecent(q);
     S.pHits = all;
     S.pBd = priceBounds(all);
     var f = S.filt;
@@ -909,6 +911,11 @@
       (r[1] ? '<div class="dp-spec ltr">' + esc(r[1]) + '</div>' : '') +
       '<a class="img-link" href="https://www.google.com/search?tbm=isch&amp;q=' + encodeURIComponent(imgQuery(r)) +
       '" target="_blank" rel="noopener noreferrer"><span>صور الدواء</span><span class="il-src">على جوجل</span></a>' +
+      '<div class="dp-acts">' +
+      '<button type="button" class="act-btn' + (isFav(i) ? ' on' : '') + '" data-fav="' + i + '">' + ICON_BOOK +
+      '<span>' + (isFav(i) ? 'محفوظ' : 'حفظ') + '</span></button>' +
+      '<button type="button" class="act-btn" data-share="' + i + '">' + ICON_SHARE + '<span>مشاركة</span></button>' +
+      '</div>' +
       '<div class="sm-price">' +
       '<div class="sm-p num">' + money(r[7]) + '<i>ج.م</i></div>' +
       (hasUnitLine(r) ? '<div class="sm-side"><span class="k">سعر الوحدة</span><b class="v num">' + perUnit(r[11]) + ' ج.م</b><span class="cap">لكل ' + esc(r[12]) + '</span></div>' : '') +
@@ -962,6 +969,200 @@
       '<div style="margin-top:8px"><a href="#/" style="color:var(--accent)">ارجع للبحث</a></div></div>';
   }
 
+
+  /* ---------- local storage: favourites and recent searches ---------- */
+  var LS_FAV = 'dawa.fav.v1', LS_REC = 'dawa.recent.v1';
+
+  function lsGet(k, dflt) {
+    try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; }
+  }
+  function lsSet(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+  function favList() {
+    var a = lsGet(LS_FAV, []);
+    if (!Array.isArray(a)) return [];
+    return a.filter(function (i) { return typeof i === 'number' && !!row(i); });
+  }
+  function isFav(i) { return favList().indexOf(i) >= 0; }
+  function toggleFav(i) {
+    var a = favList(), k = a.indexOf(i);
+    if (k >= 0) a.splice(k, 1); else a.unshift(i);
+    a = a.slice(0, 60);
+    lsSet(LS_FAV, a);
+    return a.indexOf(i) >= 0;
+  }
+  function recentList() {
+    var a = lsGet(LS_REC, []);
+    if (!Array.isArray(a)) return [];
+    return a.filter(function (q) { return typeof q === 'string' && q; }).slice(0, 10);
+  }
+  function pushRecent(q) {
+    q = (q || '').trim();
+    if (!q) return;
+    var a = recentList().filter(function (x) { return x !== q; });
+    a.unshift(q);
+    lsSet(LS_REC, a.slice(0, 10));
+  }
+
+  /* ---------- categories from the real classification field ---------- */
+  /* the dataset stores the classification as a dotted hierarchy, e.g.
+     ANTIBIOTIC.CEPHALOSPORIN.THIRD-GENERATION. The first segment is used as the
+     entry point, so nothing is renamed or regrouped by hand. */
+  var CAT_AR = {
+    'SKIN CARE': 'العناية بالبشرة',
+    'HAIR CARE': 'العناية بالشعر',
+    'MULTIVITAMIN': 'فيتامينات متعددة',
+    'ANTINEOPLASTIC': 'أدوية الأورام',
+    'IRON SUPPLEMENT': 'مكملات الحديد',
+    'PSYCHIATRIC': 'أدوية نفسية',
+    'ANTIBIOTIC': 'مضادات حيوية',
+    'PEPTIC ULCER': 'قرحة المعدة',
+    'MASSAGE CREAM': 'كريمات تدليك',
+    'DIETARY SUPPLEMENT': 'مكملات غذائية',
+    'NSAID': 'مضادات التهاب غير ستيرويدية',
+    'ANTIHYPERLIPIDEMIC': 'خافضات الدهون',
+    'CALCIUM SUPPLEMENT': 'مكملات الكالسيوم',
+    'SUN BLOCK': 'واقيات الشمس',
+    'ORAL CARE': 'العناية بالفم',
+    'ANTI-HISTAMINE': 'مضادات الهيستامين',
+    'ANTI-EPILEPTIC': 'مضادات الصرع',
+    'ANTIDIABETIC': 'أدوية السكري',
+    'ANTI-DIABETIC': 'أدوية السكري',
+    'ANTI-HYPERTENSIVE': 'خافضات الضغط',
+    'PENICILLINS': 'بنسلينات',
+    'ANTIFUNGALS': 'مضادات الفطريات',
+    'CARDIOVASCULAR': 'أدوية القلب والأوعية',
+    'RESPIRATORY': 'أدوية الجهاز التنفسي',
+    'ANALGESIC': 'مسكنات',
+    'ANTIFUNGAL': 'مضادات الفطريات',
+    'ANTIVIRAL': 'مضادات الفيروسات',
+    'CORTICOSTEROID': 'كورتيزون',
+    'ANTIHYPERTENSIVE': 'خافضات الضغط',
+    'VITAMIN': 'فيتامينات',
+    'PROBIOTIC': 'بروبيوتيك',
+    'ANTIHISTAMINE': 'مضادات الحساسية',
+    'ANTIPARASITIC': 'مضادات الطفيليات',
+    'GASTROINTESTINAL': 'أدوية الجهاز الهضمي',
+    'OPHTHALMIC': 'قطرة عيون',
+    'OTIC': 'قطرة أذن',
+    'HORMONE': 'هرمونات',
+    'THYROID': 'أدوية الغدة الدرقية',
+    'ANTICOAGULANT': 'مضادات التجلط',
+    'DIURETIC': 'مدرات بول',
+    'BRONCHODILATOR': 'موسعات شعب',
+    'ANTITUSSIVE': 'أدوية الكحة',
+    'ANTIEMETIC': 'مضادات القيء',
+    'LAXATIVE': 'ملينات',
+    'ANTIDIARRHEAL': 'مضادات الإسهال'
+  };
+
+  function catTop(v) { var k = String(v).indexOf('.'); return k > 0 ? String(v).slice(0, k) : String(v); }
+
+  var catCache = null;
+  function categories() {
+    if (catCache) return catCache;
+    var m = new Map();
+    S.rows.forEach(function (r) {
+      var v = clsOf(r);
+      if (!v) return;
+      v = String(v).trim();
+      if (!v || v === '.') return;
+      var k = catTop(v).trim();
+      if (!k || k === '.') return;
+      m.set(k, (m.get(k) || 0) + 1);
+    });
+    catCache = [];
+    m.forEach(function (n, key) { catCache.push({ key: key, n: n }); });
+    catCache.sort(function (a, b) { return b.n - a.n || a.key.localeCompare(b.key); });
+    return catCache;
+  }
+
+  /* ---------- share ---------- */
+  function shareDrug(i) {
+    var r = row(i);
+    if (!r) return;
+    var name = arName(r);
+    var text = name + ' — ' + money(r[7]) + ' ج.م';
+    var url = location.href;
+    if (navigator.share) {
+      navigator.share({ title: name, text: text, url: url }).catch(function () {});
+      return;
+    }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
+  }
+
+  var ICON_BOOK = '<svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4V4z"/></svg>';
+  var ICON_SHARE = '<svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>';
+
+  var catAll = false;
+
+  function homeExtras() {
+    var out = '';
+    var favs = favList();
+    out += '<div class="sec-t">المفضلة</div>';
+    if (favs.length) {
+      out += '<div class="list">' + favs.slice(0, 8).map(function (i) {
+        var r = row(i);
+        return '<div class="fav-row"><a class="fr-n" href="#/d/' + i + '">' + esc(arName(r)) + '</a>' +
+          '<span class="fr-p num">' + money(r[7]) + ' ج.م</span>' +
+          '<button type="button" class="fr-x" data-unfav="' + i + '" aria-label="شيل من المفضلة">&times;</button></div>';
+      }).join('') + '</div>';
+    } else {
+      out += '<div class="empty-line">لسه مفيش دوا محفوظ. افتح أي دوا واضغط «حفظ» وهتلاقيه هنا.</div>';
+    }
+
+    var rec = recentList();
+    if (rec.length) {
+      out += '<div class="sec-t">آخر بحث</div><div class="chips">' +
+        rec.slice(0, 8).map(function (q) { return '<button class="chip" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') +
+        '</div>';
+    }
+
+    var cats = categories();
+    var show = catAll ? cats.slice(0, 40) : cats.slice(0, 12);
+    out += '<div class="sec-t">تصفح حسب التصنيف</div><div class="cat-grid">' +
+      show.map(function (c) {
+        var mapped = !!CAT_AR[c.key];
+        var ar = CAT_AR[c.key] || c.key;
+        return '<a class="cat-card" href="#/t/' + encodeURIComponent(c.key) + '">' +
+          '<div class="cc-ar' + (mapped ? '' : ' raw') + '">' + esc(ar) + '</div>' +
+          (mapped ? '<div class="cc-en ltr">' + esc(c.key) + '</div>' : '') +
+          '<div class="cc-n num"><b>' + c.n.toLocaleString('en-US') + '</b> دواء</div></a>';
+      }).join('') + '</div>' +
+      (cats.length > 12 ? '<button type="button" class="cat-more" data-catmore="1">' +
+        (catAll ? 'أقل' : 'المزيد من التصنيفات') + '</button>' : '') +
+      '<div class="cat-note">المعروض ' + show.length + ' من ' + cats.length + ' تصنيف فيها أدوية فعلًا، مرتبة بعدد الأدوية. الاسم مكتوب زي ما هو مسجل في البيانات.</div>';
+    return out;
+  }
+
+  function renderCat(key) {
+    var list = [];
+    S.rows.forEach(function (r, i) {
+      var v = clsOf(r);
+      if (!v) return;
+      v = String(v).trim();
+      if (!v || v === '.') return;
+      if (catTop(v).trim() === key) list.push(i);
+    });
+    if (!list.length) { renderNotFound(); return; }
+    list.sort(function (a, b) { return row(a)[7] - row(b)[7]; });
+    var mapped = !!CAT_AR[key];
+    var label = CAT_AR[key] || key;
+    var html = '<div class="cat-head">' +
+      (mapped ? '<div class="ch-ar">' + esc(label) + '</div><div class="ch-en ltr">' + esc(key) + '</div>'
+              : '<div class="ch-raw">' + esc(key) + '</div>') + '</div>' +
+      '<div class="res-head"><span class="c"><span class="num">' + list.length.toLocaleString('en-US') + '</span> دواء</span>' +
+      '<span class="c">مرتّبة بالسعر</span></div>' +
+      '<div class="list">' + list.slice(0, MAX_ROWS).map(function (i) { return rowHtml(i); }).join('') +
+      (list.length > MAX_ROWS ? '<div class="more">بتعرض أول ' + MAX_ROWS + ' من ' + list.length + ' — ضيّق بالبحث</div>' : '') +
+      '</div>' +
+      '<div class="note quiet">التصنيف زي ما هو مسجل في بيانات هيئة الدواء، من غير أي إعادة تسمية.</div>';
+    view.innerHTML = html;
+    document.title = label + ' — دليل الدوا';
+    window.scrollTo(0, 0);
+  }
+
   /* ---------- routing ---------- */
 
   function go(hash) {
@@ -982,6 +1183,8 @@
       renderMolecule(parseInt(parts[1], 10));
     } else if (parts[0] === 'c' && parts[1] != null) {
       renderCompany(decodeURIComponent(parts.slice(1).join('/')));
+    } else if (parts[0] === 't' && parts[1] != null) {
+      renderCat(decodeURIComponent(parts.slice(1).join('/')));
     } else if (parts[0] === 's' && parts[1] != null) {
       var q = decodeURIComponent(parts.slice(1).join('/'));
       qInput.value = q;
@@ -1082,6 +1285,28 @@
     if (t.checked && i < 0) S.filt.mols.push(k);
     if (!t.checked && i >= 0) S.filt.mols.splice(i, 1);
     renderSearch(S.filtQ);
+  });
+
+  view.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var fb = t.closest('[data-fav]');
+    if (fb) {
+      var on = toggleFav(parseInt(fb.getAttribute('data-fav'), 10));
+      fb.classList.toggle('on', on);
+      var sp = fb.querySelector('span');
+      if (sp) sp.textContent = on ? 'محفوظ' : 'حفظ';
+      return;
+    }
+    var sb = t.closest('[data-share]');
+    if (sb) { shareDrug(parseInt(sb.getAttribute('data-share'), 10)); return; }
+    var ub = t.closest('[data-unfav]');
+    if (ub) {
+      toggleFav(parseInt(ub.getAttribute('data-unfav'), 10));
+      renderHome();
+      return;
+    }
+    if (t.closest('[data-catmore]')) { catAll = !catAll; renderHome(); return; }
   });
 
   window.addEventListener('hashchange', route);
