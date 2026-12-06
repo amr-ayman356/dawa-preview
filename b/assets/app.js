@@ -168,9 +168,11 @@
       '<input class="rep-in num" data-rep-price="' + i + '" inputmode="decimal" placeholder="مثال: 52.5">' +
       '<div class="rep-k">الصيدلية أو المحافظة (اختياري)</div>' +
       '<input class="rep-in" data-rep-ph="' + i + '" maxlength="120" placeholder="مثال: صيدلية في المهندسين">' +
+      '<div class="rep-note">اللي بيتبعت: رقم الدواء، السعر اللي ظاهر، السعر اللي كتبته، والصيدلية أو المحافظة لو كتبتها. ' +
+      'بنستخدمه بس لمراجعة السعر. مفيش اسم ولا رقم تواصل ولا حساب.</div>' +
       '<button type="button" class="rep-btn" data-repsend="' + i + '">إرسال البلاغ</button>' +
       '<div class="rep-msg" aria-live="polite"></div>' +
-      '<div class="rep-note">البلاغ بيراجع يدوي، ومش بيغيّر السعر في التطبيق لوحده. مش بنطلبش اسمك ولا رقمك.</div>' +
+      '<div class="rep-note">البلاغ بيراجع يدوي، ومش بيغيّر السعر في التطبيق لوحده.</div>' +
       '</div>';
   }
   function sendReport(i) {
@@ -184,16 +186,13 @@
     var val = parseFloat(String(priceEl.value || '').replace(/[^\d.]/g, ''));
     if (!val || val <= 0 || val > 100000) { msgEl.textContent = 'اكتب السعر الصح بالأرقام، من فضلك.'; priceEl.focus(); return; }
     if (btn) { btn.disabled = true; btn.textContent = 'بنبعت…'; }
+    /* الحد الأدنى بس: رقم الدواء، السعر اللي ظاهر، السعر اللي اتكتب، والصيدلية اختياري.
+       مفيش اسم ولا رقم تواصل ولا كلمة بحث ولا صفحة. */
     var payload = {
       drug: i,
-      name: arName(r),
-      brand: r[0] || '',
-      spec: r[1] || '',
       shown: r[7],
       price: val,
-      pharmacy: String(phEl.value || '').slice(0, 120),
-      asOf: S.asOf || '',
-      page: location.origin + location.pathname + '#/d/' + i
+      pharmacy: String(phEl.value || '').slice(0, 120)
     };
     fetch(REPORT_ENDPOINT, {
       method: 'POST',
@@ -387,13 +386,11 @@
     var withU = 0;
     for (var j = 0; j < items.length; j++) { if (row(items[j])[11] > 0) withU++; }
     var byUnit = withU >= Math.max(2, Math.ceil(items.length * 0.7));
-    items.sort(function (a, b) {
-      var pa = priceKey(a, byUnit), pb = priceKey(b, byUnit);
-      return pa === pb ? 0 : (pa < pb ? -1 : 1);
-    });
+    /* مرجعي بس: مش مرتب بالسعر ومش بيدخل أي مقارنة سعرية */
+    items.sort(function (a, b) { return arName(row(a)).localeCompare(arName(row(b)), 'ar'); });
     var total = items.length;
     if (items.length > 60) items = items.slice(0, 60);
-    return { key: fk, ar: famAr(fk), items: items, total: total, byUnit: byUnit, narrow: narrow };
+    return { key: fk, ar: famAr(fk), items: items, total: total, byUnit: byUnit, narrow: narrow, comparable: false };
   }
 
   function wildRe(tok) {
@@ -940,7 +937,9 @@
     map.forEach(function (list, k) {
       var parts = k.split('|');
       var byUnit = useUnitPrice(list);
-      if (S.sort === 'alpha') {
+      /* المقارنة السعرية مسموحة بس جوه مجموعة شكل وتركيز متطابقين ومعروفين */
+      var comparable = !!(parts[0] && parts[0] !== 'other' && parts[1] && String(parts[1]).trim());
+      if (S.sort === 'alpha' || !comparable) {
         list.sort(function (a, b) {
           return arName(row(a)).localeCompare(arName(row(b)), 'ar');
         });
@@ -954,7 +953,7 @@
           return pa === pb ? 0 : (pa < pb ? -1 : 1);
         });
       }
-      groups.push({ form: parts[0], strength: parts[1], items: list, byUnit: byUnit });
+      groups.push({ form: parts[0], strength: parts[1], items: list, byUnit: byUnit, comparable: comparable });
     });
     groups.sort(function (a, b) {
       var ca = currentIdx != null && a.items.indexOf(currentIdx) >= 0 ? 1 : 0;
@@ -975,8 +974,9 @@
     });
     var shown = g.items.slice(0, GROUP_CAP);
     var rest = g.items.slice(GROUP_CAP);
-    var refP = currentIdx != null ? priceKey(currentIdx, byUnit) : null;
-    var three = currentIdx != null;
+    var comparable = g.comparable === true;
+    var refP = (currentIdx != null && comparable) ? priceKey(currentIdx, byUnit) : null;
+    var three = currentIdx != null && comparable;
     function deltaCell(i, p) {
       if (!three) return '';
       if (i === currentIdx) return '<div class="alt-delta"></div>';
@@ -993,7 +993,7 @@
       var r = row(i);
       var p = priceKey(i, byUnit);
       var isCur = i === currentIdx;
-      var isBest = i === best;
+      var isBest = comparable && i === best;
       return '<a class="alt' + (isCur ? ' cur' : '') + (three ? '' : ' two') + '" href="#/d/' + i + '">' +
         '<div class="alt-main"><div class="an">' + esc(arName(r)) +
         (isBest ? '<span class="badge">الأرخص</span>' : '') +
@@ -1030,6 +1030,7 @@
       html += '<div class="grp"><div class="grp-h"><span class="gt">' + esc(S.forms[g.form] || S.forms.other) + '</span>' +
         (g.strength ? '<span class="gs ltr">' + esc(g.strength) + '</span>' : '<span class="gs">تركيز غير محدد</span>') +
         (g.byUnit && S.sort === 'price' ? '<span class="gu">بسعر الوحدة</span>' : '') +
+        (g.comparable ? '' : '<span class="gu">مرجعي — مش مقارنة سعر</span>') +
         '<span class="gc">' + g.items.length + '</span></div>' + altListHtml(g, null) + '</div>';
     });
     html += '<div class="note">' + (S.sort === 'alpha'
@@ -1102,6 +1103,7 @@
         html += '<div class="grp" style="margin-top:10px"><div class="grp-h"><span class="gt">' +
           esc(S.forms[g.form] || S.forms.other) + '</span>' +
           (g.strength ? '<span class="gs ltr">' + esc(g.strength) + '</span>' : '<span class="gs">تركيز غير محدد</span>') +
+          (g.comparable ? '' : '<span class="gu">مرجعي — مش مقارنة سعر</span>') +
           '<span class="gc">' + g.items.length + '</span></div>' + altListHtml(g, i) + '</div>';
       });
     } else {
@@ -1111,9 +1113,10 @@
     var fam = familyOf(r);
     if (fam) {
       html += '<div class="sec-t">من نفس العائلة الدوائية · ' + esc(fam.ar) + ' · ' + fam.total + ' دواء</div>' +
-        altListHtml({ items: fam.items, byUnit: fam.byUnit }, null) +
-        '<div class="note quiet">أدوية بتستخدم في نفس الحالة' + (fam.narrow ? ' وبنفس الشكل' : '') + ' بس بتركيبات مختلفة — مش بدائل مباشرة. ' +
-        (fam.total > fam.items.length ? 'معروض أرخص ' + fam.items.length + ' من ' + fam.total + '. ' : '') +
+        altListHtml({ items: fam.items, byUnit: fam.byUnit, comparable: false }, null) +
+        '<div class="note quiet">مرجعي فقط: أدوية بتستخدم في نفس الحالة' + (fam.narrow ? ' وبنفس الشكل' : '') +
+        ' بس بتركيبات مختلفة — مش بدائل مباشرة، ومش مقارنة سعر. مرتبة أبجديًا، مش بالسعر. ' +
+        (fam.total > fam.items.length ? 'معروض ' + fam.items.length + ' من ' + fam.total + '. ' : '') +
         'راجع الطبيب أو الصيدلي.</div>';
     }
 
@@ -1377,8 +1380,8 @@
         '<div class="chips">' + [3, 5, 7, 10, 14].map(function (d) {
           return '<button type="button" class="chip" data-coursedays="' + d + '" data-coursei="' + i + '">' + d + ' أيام</button>';
         }).join('') + '</div>' +
-        '<div class="cb-note">كمّل الكورس حتى لو حسيت بتحسن. التذكير على الجهاز بس، من غير إشعارات ولا حساب، ' +
-        'واتبع تعليمات الطبيب أو الصيدلي.</div></div>';
+        '<div class="cb-note">تذكير شخصي بالتواريخ اللي اخترتها انت. على الجهاز بس، من غير إشعارات ولا حساب. ' +
+        'مش نصيحة طبية — اتبع تعليمات الطبيب أو الصيدلي.</div></div>';
     }
     return h;
   }
@@ -1429,13 +1432,27 @@
     var ra = row(ia), rb = row(ib);
     if (!ra || !rb) { renderNotFound(); return; }
     var pa = ra[7], pb = rb[7];
+    function fsLabel(r) {
+      var f = formLabel(r) || '';
+      var st = (r[9] || '').trim();
+      if (!f && !st) return 'غير محدد';
+      return (f ? esc(f) : '') + (st ? ' <span class="ltr">' + esc(st) + '</span>' : '');
+    }
+    var sameShape = !!ra[8] && ra[8] === rb[8] && !!(ra[9] || '').trim() && (ra[9] || '').trim() === (rb[9] || '').trim();
     var verdict;
     if (isFinite(pa) && isFinite(pb) && Math.abs(pa - pb) >= 0.01) {
       var cheaper = pa < pb ? ra : rb;
       var gap = Math.abs(pa - pb);
       var packNote = (ra[10] && rb[10] && ra[10] !== rb[10])
         ? '<span class="cv-note">العبوة مختلفة (' + ra[10] + ' مقابل ' + rb[10] + ') — قارن سعر الوحدة تحت.</span>' : '';
-      verdict = '<div class="cmp-verdict"><b>' + esc(arName(cheaper)) + '</b> أرخص بـ <b class="num">' + money(gap) + ' ج.م</b>' + packNote + '</div>';
+      if (sameShape) {
+        verdict = '<div class="cmp-verdict"><b>' + esc(arName(cheaper)) + '</b> أرخص بـ <b class="num">' + money(gap) + ' ج.م</b>' +
+          '<span class="cv-note">نفس الشكل ونفس التركيز، فالمقارنة سعرية بين منتجين متكافئين في الشكل والتركيز.</span>' + packNote + '</div>';
+      } else {
+        verdict = '<div class="cmp-verdict warn"><b>مقارنة سعر بس.</b> <b>' + esc(arName(cheaper)) + '</b> أرخص بـ <b class="num">' + money(gap) + ' ج.م</b>' +
+          '<span class="cv-note">الشكل أو التركيز مختلف: ' + esc(arName(ra)) + ' — ' + fsLabel(ra) + ' مقابل ' + esc(arName(rb)) + ' — ' + fsLabel(rb) +
+          '. يعني مش بديل مباشر لبعض، والسعر لوحده مش معناه إنهم بيتساووا.</span>' + packNote + '</div>';
+      }
     } else {
       verdict = '<div class="cmp-verdict">السعرين زي بعض في البيانات.</div>';
     }
@@ -1535,7 +1552,7 @@
           '<span class="pc-d num">' + (st && st.done ? 'خلص' : (st ? 'يوم ' + st.day + ' من ' + c.days : '')) + '</span>' +
           '<span class="pc-t ' + (st && st.done ? 'down' : 'up') + '">' + (st && st.done ? 'خلص' : (st ? 'فاضل ' + st.left : '')) + '</span></a>';
       }).join('') + '</div>' +
-      '<div class="cat-note">التذكير محفوظ على الجهاز بس ومش بيبعت إشعارات. كمّل الكورس حتى لو حسيت بتحسن.</div>';
+      '<div class="cat-note">تذكير شخصي محفوظ على الجهاز بس، ومش بيبعت إشعارات. مش نصيحة طبية.</div>';
     }
 
     var rec = recentList();

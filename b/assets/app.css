@@ -389,3 +389,6 @@ details.more-alt summary::-webkit-details-marker{display:none}
 .course-on{display:flex;align-items:center;gap:10px;padding:13px 14px;border-radius:16px;background:var(--soft);border:1px solid #bcd3cc}
 .course-on .co-t{font-size:12.5px;font-weight:800;color:#14453b;flex:1;min-width:0}
 .course-on .co-s{font-size:10.5px;font-weight:800;color:#3f6157;white-space:nowrap}
+.cmp-verdict.warn{background:var(--warn-bg);border-color:var(--warn-line);color:#6a6357}
+.cmp-verdict.warn .cv-note{color:#6a6357}
+.rep-note{margin-bottom:8px}
