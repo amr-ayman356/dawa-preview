@@ -1054,7 +1054,25 @@
     'ANTITUSSIVE': 'أدوية الكحة',
     'ANTIEMETIC': 'مضادات القيء',
     'LAXATIVE': 'ملينات',
-    'ANTIDIARRHEAL': 'مضادات الإسهال'
+    'ANTIDIARRHEAL': 'مضادات الإسهال',
+    'ANTI-VIRAL': 'مضادات الفيروسات',
+    'ANTI-RHEUMATIC': 'أدوية الروماتيزم',
+    'SEXUAL TONIC': 'مقويات جنسية',
+    'GLUCOCORTICOID': 'كورتيكوستيرويدات',
+    'WEIGHT LOSS': 'أدوية إنقاص الوزن',
+    'VITAMIN D': 'فيتامين د',
+    'STERILE SOLUTION': 'محاليل معقمة',
+    'COUGH PRODUCTS': 'أدوية الكحة',
+    'COLD PRODUCTS': 'أدوية البرد',
+    'ANTI-ACNE': 'علاج حب الشباب',
+    'VAGINAL CARE': 'العناية المهبلية',
+    'ANTIOXIDANT': 'مضادات الأكسدة',
+    'ANTISEPTIC': 'مطهرات',
+    'ANTIPLATLET': 'مضادات الصفائح',
+    'WHITENING TOPICAL': 'تفتيح البشرة',
+    'MASSAGE': 'مساج',
+    'MASSAGE GEL': 'جل تدليك',
+    'MOISTURIZING TOPICAL': 'مرطبات البشرة'
   };
 
   function catTop(v) { var k = String(v).indexOf('.'); return k > 0 ? String(v).slice(0, k) : String(v); }
