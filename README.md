@@ -6,6 +6,12 @@
 - بدون إعلانات، بدون تتبع، بدون أي طلب لخدمة خارجية بعد التحميل.
 - يشتغل كتطبيق مثبّت (PWA) ويفتح بدون إنترنت بعد أول مرة.
 
+## Screens
+
+![Home](docs/home.png)
+
+Preview build used to try design changes before they reach https://amr-ayman356.github.io/dawa/.
+
 ## البيانات
 
 المصدر: [karem505/egyptian-drug-database](https://github.com/karem505/egyptian-drug-database) — 25,070 دواء مسجل في مصر
