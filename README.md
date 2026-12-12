@@ -12,6 +12,8 @@
 
 Preview build used to try design changes before they reach https://amr-ayman356.github.io/dawa/.
 
+**This is a sandbox, not a release.** It is not kept in step with the published app: several of its variants were merged into https://amr-ayman356.github.io/dawa/ in December 2026 and the published app now carries newer work than this preview does. Treat the published app as the source of truth; come here only to compare designs.
+
 ## البيانات
 
 المصدر: [karem505/egyptian-drug-database](https://github.com/karem505/egyptian-drug-database) — 25,070 دواء مسجل في مصر
