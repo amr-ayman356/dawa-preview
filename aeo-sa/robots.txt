@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://amr-ayman356.github.io/dawa-preview/aeo-sa/sitemap.xml
